@@ -11,16 +11,19 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: npm install
       - run: npx cap add android
-      - name: Segundo plano (opcional)
+      - name: Ajustes de la app
         run: |
-          grep -q background.js www/index.html || sed -i 's#</body>#<script src="background.js"></script></body>#' www/index.html
-          npm install @anuradev/capacitor-background-mode --legacy-peer-deps || echo "No se pudo instalar el plugin: se compila sin segundo plano"
+          for f in background viejo; do grep -q "$f.js" www/index.html || sed -i "s#</body>#<script src=\"$f.js\"></script></body>#" www/index.html; done
+          npm install @anuradev/capacitor-background-mode --legacy-peer-deps || echo "Sin plugin de segundo plano"
           sed -i -E 's/targetSdkVersion = [0-9]+/targetSdkVersion = 33/' android/variables.gradle
-          sed -i 's#<application#<uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /><uses-permission android:name="android.permission.WAKE_LOCK" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /><uses-permission android:name="android.permission.WAKE_LOCK" /><uses-permission android:name="android.permission.POST_NOTIFICATIONS" /><uses-permission android:name="android.permission.READ_MEDIA_AUDIO" /><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" /><application#' android/app/src/main/AndroidManifest.xml
+          P=android/app/src/main/java/com/revival/playmusica
+          cp native/MusicScanner.java $P/
+          printf 'package com.revival.playmusica;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {\n  @Override public void onCreate(Bundle b) { registerPlugin(MusicScanner.class); super.onCreate(b); }\n}\n' > $P/MainActivity.java
       - run: npx cap sync android
       - name: Compilar
         run: |
           cd android && chmod +x gradlew
-          ./gradlew assembleDebug || { echo "Falló con el plugin, reintentando sin él"; cd ..; npm uninstall @anuradev/capacitor-background-mode --legacy-peer-deps; npx cap sync android; cd android; ./gradlew assembleDebug; }
+          ./gradlew assembleDebug || { echo "Falló con el plugin de segundo plano, reintentando sin él"; cd ..; npm uninstall @anuradev/capacitor-background-mode --legacy-peer-deps; npx cap sync android; cd android; ./gradlew assembleDebug; }
       - uses: actions/upload-artifact@v4
         with: { name: play-musica-apk, path: android/app/build/outputs/apk/debug/app-debug.apk }
